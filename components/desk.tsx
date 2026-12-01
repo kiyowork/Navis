@@ -55,7 +55,7 @@ function blankWindow(today: string): DeskWindow {
   return { id: newId(), visit: blankVisit(today), run: initialRun(), log: [] };
 }
 
-type DeskSession = { organisation: string; name: string; username: string; password: string };
+type DeskSession = { organisation: string; name: string; username: string; password: string; deskKey: string };
 
 export function Desk() {
   const [session, setSession] = useState<DeskSession | null>(null);
@@ -63,6 +63,7 @@ export function Desk() {
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [deskKey, setDeskKey] = useState("");
   const [clock, setClock] = useState<Date | null>(null);
   const [windows, setWindows] = useState<DeskWindow[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -173,12 +174,13 @@ export function Desk() {
   function signIn(event: React.FormEvent) {
     event.preventDefault();
     if (!organisation.trim() || !name.trim()) return;
-    if (navisConnected && (!username.trim() || !password)) return;
+    if (navisConnected && (!username.trim() || !password || !deskKey)) return;
     setSession({
       organisation: organisation.trim(),
       name: name.trim(),
       username: navisConnected ? username.trim() : "",
       password: navisConnected ? password : "",
+      deskKey: navisConnected ? deskKey : "",
     });
   }
 
@@ -287,6 +289,7 @@ export function Desk() {
       credentials: () => ({
         username: sessionRef.current?.username || "",
         password: sessionRef.current?.password || "",
+        deskKey: sessionRef.current?.deskKey || "",
       }),
       onUpdate: (patch) => applyLive(deskWindow.id, token, patch),
     });
@@ -339,10 +342,12 @@ export function Desk() {
       name={name}
       username={username}
       password={password}
+      deskKey={deskKey}
       onOrganisation={setOrganisation}
       onName={setName}
       onUsername={setUsername}
       onPassword={setPassword}
+      onDeskKey={setDeskKey}
       onSignIn={signIn}
       terminal={terminal}
       upcoming={upcoming}
@@ -355,6 +360,7 @@ export function Desk() {
       onSignOut={() => {
         setSession(null);
         setPassword("");
+        setDeskKey("");
       }}
       formError={formError}
       logRef={logRef}

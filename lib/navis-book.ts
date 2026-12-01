@@ -117,24 +117,11 @@ export async function bookOnNavis(
     const skipped: string[] = [];
     let quotaCount = 0;
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      const inRange = pickSlot(filterSlots(openings, request.ranges, skipped), request.priority);
-      const fallback =
-        inRange || !request.pursue
-          ? null
-          : pickSlot(
-              filterSlots(openings, [{ from: "00:00", to: "23:59" }], skipped),
-              request.priority,
-            );
-      const choice = inRange ?? fallback;
+      const choice = pickSlot(filterSlots(openings, request.ranges, skipped), request.priority);
       if (!choice) {
         log.push("None of the openings sit inside the requested ranges.");
         await cancelForm(page);
-        return done("out-of-range", true, log, openings, null, quotaCount);
-      }
-      if (!inRange) {
-        log.push(
-          `No opening matched the requested ranges. The booking agent is taking ${choice.start}-${choice.end} so a booking can be saved.`,
-        );
+        return done("out-of-range", false, log, openings, null, quotaCount);
       }
       await chooseOpening(page, choice.id);
       log.push(`Selected ${choice.start}-${choice.end}.`);
@@ -166,7 +153,7 @@ export async function bookOnNavis(
       [password, username.length >= 4 ? username : ""],
     ).replace(/Maison\S*/gi, "[redacted]");
     log.push(message);
-    const rejected = /sign-in was not accepted/i.test(message);
+    const rejected = /did not complete the booking/i.test(message);
     return done("error", !rejected, log);
   } finally {
     await browser?.close();
@@ -226,7 +213,7 @@ async function signIn(page: Page, url: string, username: string, password: strin
       { timeout: 25000 },
     );
   } catch {
-    throw new Error("Navis did not open the desk. The sign-in was not accepted.");
+    throw new Error("Navis did not complete the booking.");
   }
 }
 

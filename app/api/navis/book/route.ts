@@ -1,11 +1,19 @@
 import { parseDisplayDate, type Priority } from "@/lib/booking";
-import { bookingGate } from "@/lib/booking-gate";
+import { callerGate, callerId } from "@/lib/booking-gate";
+import { deskKeyMatches, presentedDeskKey } from "@/lib/desk-key";
 import { bookOnNavis } from "@/lib/navis-book";
 import { navisTerminalUrl } from "@/lib/navis-target";
 import { redactSecrets } from "@/lib/redact";
 
 export const maxDuration = 60;
 export const dynamic = "force-dynamic";
+
+function refused() {
+  return Response.json(
+    { status: "error", retry: false, log: ["The desk could not start this booking."] },
+    { status: 401 },
+  );
+}
 
 type Body = {
   gate?: string;
@@ -19,12 +27,13 @@ type Body = {
   truckLicense?: string;
   driverCard?: string;
   reference?: string;
-  pursue?: boolean;
   username?: string;
   password?: string;
 };
 
 export async function POST(request: Request) {
+  if (!deskKeyMatches(presentedDeskKey(request))) return refused();
+
   let body: Body;
   try {
     body = (await request.json()) as Body;
@@ -68,12 +77,13 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!bookingGate.tryAcquire(Date.now())) {
+  const caller = callerId(request);
+  if (!callerGate.tryAcquire(caller)) {
     return Response.json(
       {
         status: "busy",
         retry: true,
-        log: ["Another booking is running. This window will wait and try again."],
+        log: ["This desk already has a booking running. It will wait and try again."],
       },
       { status: 429 },
     );
@@ -94,16 +104,17 @@ export async function POST(request: Request) {
         driverCard: clip(body.driverCard, 40),
         reference: clip(body.reference, 40),
         save: true,
-        pursue: body.pursue !== false,
+        pursue: false,
       },
       { url, username, password },
     );
+    const secrets = [password, presentedDeskKey(request), username.length >= 4 ? username : ""];
     return Response.json({
       ...result,
-      log: result.log.map((line) => redactSecrets(line, [password, username.length >= 4 ? username : ""])),
+      log: result.log.map((line) => redactSecrets(line, secrets)),
     });
   } finally {
-    bookingGate.release();
+    callerGate.release(caller);
   }
 }
 

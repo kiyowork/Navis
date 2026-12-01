@@ -48,10 +48,12 @@ export function DeskScreen(props: {
   name: string;
   username: string;
   password: string;
+  deskKey: string;
   onOrganisation: (value: string) => void;
   onName: (value: string) => void;
   onUsername: (value: string) => void;
   onPassword: (value: string) => void;
+  onDeskKey: (value: string) => void;
   onSignIn: (event: React.FormEvent) => void;
   terminal: TerminalParts | null;
   upcoming: { iso: string; time: string } | null;
@@ -70,7 +72,7 @@ export function DeskScreen(props: {
   onStart: (deskWindow: DeskWindow) => void;
   onStop: (id: string) => void;
 }) {
-  const { session, organisation, name, username, password, onOrganisation, onName, onUsername, onPassword, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
+  const { session, organisation, name, username, password, deskKey, onOrganisation, onName, onUsername, onPassword, onDeskKey, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
   const [gates, setGates] = useState<string[]>([]);
   const [gatesError, setGatesError] = useState("");
   useEffect(() => {
@@ -99,8 +101,8 @@ export function DeskScreen(props: {
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sign in to the terminal desk</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {navisConnected
-            ? "Enter your own Navis username and password. The desk uses them to book this visit and does not store them. The trucking company follows the organisation."
-            : "The terminal address is not set on this server yet, so Start runs the sample desk and does not send a Navis password. You can still enter a username and password for when the address is set."}
+            ? "Enter the desk key, then your own Navis username and password. The desk uses them for this visit and does not store them."
+            : "The desk key or terminal address is not set on this server yet, so Start runs the sample and does not send a password."}
         </p>
         <form onSubmit={onSignIn} className="mt-8 space-y-4">
           <div className="space-y-2">
@@ -112,6 +114,10 @@ export function DeskScreen(props: {
             <Input id="name" value={name} onChange={(event) => onName(event.target.value)} autoComplete="name" />
           </div>
           <div className="space-y-2">
+            <Label htmlFor="desk-key">Desk key</Label>
+            <Input id="desk-key" type="password" value={deskKey} onChange={(event) => onDeskKey(event.target.value)} autoComplete="off" />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="navis-username">Navis username</Label>
             <Input id="navis-username" value={username} onChange={(event) => onUsername(event.target.value)} autoComplete="username" />
           </div>
@@ -119,7 +125,7 @@ export function DeskScreen(props: {
             <Label htmlFor="navis-password">Navis password</Label>
             <Input id="navis-password" type="password" value={password} onChange={(event) => onPassword(event.target.value)} autoComplete="current-password" />
           </div>
-          <Button type="submit" disabled={!organisation.trim() || !name.trim() || (navisConnected && (!username.trim() || !password))}>Open the desk</Button>
+          <Button type="submit" disabled={!organisation.trim() || !name.trim() || (navisConnected && (!deskKey || !username.trim() || !password))}>Open the desk</Button>
         </form>
       </main>
     );

@@ -39,7 +39,7 @@ export async function followNavis(options: {
   cancelled: () => boolean;
   visit: () => LiveVisit | null;
   organisation: () => string;
-  credentials: () => { username: string; password: string };
+  credentials: () => { username: string; password: string; deskKey: string };
   onUpdate: (patch: LivePatch) => void;
 }) {
   while (!options.cancelled()) {
@@ -151,13 +151,21 @@ export async function followNavis(options: {
 async function requestBooking(
   visit: LiveVisit,
   organisation: string,
-  credentials: { username: string; password: string },
+  credentials: { username: string; password: string; deskKey: string },
 ): Promise<BookPayload> {
   try {
     const response = await fetch("/api/navis/book", {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...visit, truckingCompany: organisation, pursue: true, ...credentials }),
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${credentials.deskKey}`,
+      },
+      body: JSON.stringify({
+        ...visit,
+        truckingCompany: organisation,
+        username: credentials.username,
+        password: credentials.password,
+      }),
     });
     return (await response.json()) as BookPayload;
   } catch {

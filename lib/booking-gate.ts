@@ -1,29 +1,34 @@
-export const MAX_ACTIVE_BOOKINGS = 2;
-export const MAX_BOOKINGS_PER_MINUTE = 4;
+const MAX_PER_CALLER = 1;
+const MAX_GLOBAL = 8;
 
-export type BookingGate = {
-  tryAcquire: (now: number) => boolean;
-  release: () => void;
+export type CallerGate = {
+  tryAcquire: (caller: string) => boolean;
+  release: (caller: string) => void;
 };
 
-export function createBookingGate(
-  maxActive = MAX_ACTIVE_BOOKINGS,
-  maxPerMinute = MAX_BOOKINGS_PER_MINUTE,
-): BookingGate {
-  let active = 0;
-  const started: number[] = [];
+export function createCallerGate(maxPerCaller = MAX_PER_CALLER, maxGlobal = MAX_GLOBAL): CallerGate {
+  const active = new Map<string, number>();
   return {
-    tryAcquire(now: number) {
-      while (started.length > 0 && now - started[0] >= 60_000) started.shift();
-      if (active >= maxActive || started.length >= maxPerMinute) return false;
-      active += 1;
-      started.push(now);
+    tryAcquire(caller: string) {
+      const mine = active.get(caller) ?? 0;
+      let total = 0;
+      for (const count of active.values()) total += count;
+      if (!caller || mine >= maxPerCaller || total >= maxGlobal) return false;
+      active.set(caller, mine + 1);
       return true;
     },
-    release() {
-      active = Math.max(0, active - 1);
+    release(caller: string) {
+      const mine = active.get(caller) ?? 0;
+      if (mine <= 1) active.delete(caller);
+      else active.set(caller, mine - 1);
     },
   };
 }
 
-export const bookingGate = createBookingGate();
+export function callerId(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  const realIp = request.headers.get("x-real-ip")?.trim() ?? "";
+  return forwarded || realIp || "shared";
+}
+
+export const callerGate = createCallerGate();
