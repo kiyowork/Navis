@@ -43,11 +43,17 @@ function newId() {
 }
 
 export function DeskScreen(props: {
-  session: { organisation: string; name: string } | null;
+  session: { organisation: string; name: string; username: string } | null;
   organisation: string;
   name: string;
+  username: string;
+  password: string;
+  deskKey: string;
   onOrganisation: (value: string) => void;
   onName: (value: string) => void;
+  onUsername: (value: string) => void;
+  onPassword: (value: string) => void;
+  onDeskKey: (value: string) => void;
   onSignIn: (event: React.FormEvent) => void;
   terminal: TerminalParts | null;
   upcoming: { iso: string; time: string } | null;
@@ -62,10 +68,11 @@ export function DeskScreen(props: {
   logRef: RefObject<HTMLOListElement | null>;
   onUpdateVisit: (id: string, patch: Partial<Visit>) => void;
   onAddWindow: () => void;
+  navisConnected: boolean;
   onStart: (deskWindow: DeskWindow) => void;
   onStop: (id: string) => void;
 }) {
-  const { session, organisation, name, onOrganisation, onName, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, onStart, onStop } = props;
+  const { session, organisation, name, username, password, deskKey, onOrganisation, onName, onUsername, onPassword, onDeskKey, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
   const [gates, setGates] = useState<string[]>([]);
   const [gatesError, setGatesError] = useState("");
   useEffect(() => {
@@ -92,7 +99,11 @@ export function DeskScreen(props: {
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-10">
         <p className="text-sm text-muted-foreground">Tej Automation</p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sign in to the terminal desk</h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">The trucking company list follows the organisation on this login. The desk then runs one appointment in each window.</p>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          {navisConnected
+            ? "Enter the desk key, then your own Navis username and password. The desk uses them for this visit and does not store them."
+            : "The desk key or terminal address is not set on this server yet, so Start runs the sample and does not send a password."}
+        </p>
         <form onSubmit={onSignIn} className="mt-8 space-y-4">
           <div className="space-y-2">
             <Label htmlFor="organisation">Organisation</Label>
@@ -102,7 +113,19 @@ export function DeskScreen(props: {
             <Label htmlFor="name">Your name</Label>
             <Input id="name" value={name} onChange={(event) => onName(event.target.value)} autoComplete="name" />
           </div>
-          <Button type="submit" disabled={!organisation.trim() || !name.trim()}>Open the desk</Button>
+          <div className="space-y-2">
+            <Label htmlFor="desk-key">Desk key</Label>
+            <Input id="desk-key" type="password" value={deskKey} onChange={(event) => onDeskKey(event.target.value)} autoComplete="off" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="navis-username">Navis username</Label>
+            <Input id="navis-username" value={username} onChange={(event) => onUsername(event.target.value)} autoComplete="username" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="navis-password">Navis password</Label>
+            <Input id="navis-password" type="password" value={password} onChange={(event) => onPassword(event.target.value)} autoComplete="current-password" />
+          </div>
+          <Button type="submit" disabled={!organisation.trim() || !name.trim() || (navisConnected && (!deskKey || !username.trim() || !password))}>Open the desk</Button>
         </form>
       </main>
     );
@@ -117,7 +140,7 @@ export function DeskScreen(props: {
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Tej Automation</p>
             <h1 className="text-2xl font-semibold">NAVIS AUTOMATION</h1>
-            <p className="text-sm text-muted-foreground">{session.name} · {session.organisation}</p>
+            <p className="text-sm text-muted-foreground">{session.name} · {session.organisation}{session.username ? ` · ${session.username}` : ""}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div>
@@ -132,7 +155,11 @@ export function DeskScreen(props: {
         </div>
       </header>
       <div className="mx-auto max-w-6xl px-4 py-4">
-        <p className="mb-4 text-sm leading-6 text-muted-foreground">Start sends the gate, container, date, and time ranges on this window to Navis and presses Save when an interval matches. Leave this page open. The window checks again at each Johannesburg release until one appointment is booked or you press Stop.</p>
+        <p className="mb-4 text-sm leading-6 text-muted-foreground">
+          {navisConnected
+            ? "Start signs in to Navis with your username and password, then saves the gate, container, date, and time ranges on this window. Leave this page open. The window checks again until one appointment is booked or you press Stop."
+            : "Sample data: the terminal address is not set, so Start walks this window through the desk stand-in and does not send your Navis password. Use Advance to move the terminal clock onto the next Johannesburg release."}
+        </p>
         <div className="mb-4 flex gap-2 overflow-x-auto">
           {windows.map((deskWindow, index) => (
             <Button key={deskWindow.id} type="button" variant={deskWindow.id === active.id ? "default" : "outline"} onClick={() => onSelectWindow(deskWindow.id)}>
@@ -232,7 +259,11 @@ export function DeskScreen(props: {
                 ) : null}
               </fieldset>
               <div className="flex gap-2"><Button type="button" disabled>Save</Button><Button type="button" variant="outline" disabled>Cancel</Button></div>
-              <p className="text-xs text-zinc-500">Releases {RELEASE_TIMES.join(", ")} Johannesburg. Save runs on Navis. A quota reply skips that interval. A duplicate container stops the window.</p>
+              <p className="text-xs text-zinc-500">
+                {navisConnected
+                  ? `Releases ${RELEASE_TIMES.join(", ")} Johannesburg. Save runs on Navis. A quota reply skips that interval. A duplicate container stops the window.`
+                  : `Releases ${RELEASE_TIMES.join(", ")} Johannesburg. This sample desk does not save on Navis. A quota reply skips that interval. A duplicate container stops the window.`}
+              </p>
             </div>
           </section>
         </div>

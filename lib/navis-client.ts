@@ -39,6 +39,7 @@ export async function followNavis(options: {
   cancelled: () => boolean;
   visit: () => LiveVisit | null;
   organisation: () => string;
+  credentials: () => { username: string; password: string; deskKey: string };
   onUpdate: (patch: LivePatch) => void;
 }) {
   while (!options.cancelled()) {
@@ -50,9 +51,29 @@ export async function followNavis(options: {
       dialog: false,
       dateValue: visit.appointmentDate,
     });
-    const payload = await requestBooking(visit, options.organisation());
+    const payload = await requestBooking(visit, options.organisation(), options.credentials());
     if (options.cancelled()) return;
     const lines = payload.log ?? [];
+    if (payload.status === "busy") {
+      options.onUpdate({
+        phase: "check",
+        lines,
+        dialog: false,
+        dateValue: visit.appointmentDate,
+      });
+      await sleep(20_000, options.cancelled);
+      continue;
+    }
+    if (payload.retry === false && payload.status !== "secured" && payload.status !== "duplicate") {
+      options.onUpdate({
+        phase: "stopped",
+        lines,
+        dialog: false,
+        dateValue: visit.appointmentDate,
+        stopReason: lines.at(-1) || "Navis did not accept this booking.",
+      });
+      return;
+    }
     const shared = {
       openings: payload.openings,
       quotaAdd: payload.quotaCount || 0,
@@ -127,12 +148,24 @@ export async function followNavis(options: {
   }
 }
 
-async function requestBooking(visit: LiveVisit, organisation: string): Promise<BookPayload> {
+async function requestBooking(
+  visit: LiveVisit,
+  organisation: string,
+  credentials: { username: string; password: string; deskKey: string },
+): Promise<BookPayload> {
   try {
     const response = await fetch("/api/navis/book", {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...visit, truckingCompany: organisation, pursue: true }),
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${credentials.deskKey}`,
+      },
+      body: JSON.stringify({
+        ...visit,
+        truckingCompany: organisation,
+        username: credentials.username,
+        password: credentials.password,
+      }),
     });
     return (await response.json()) as BookPayload;
   } catch {

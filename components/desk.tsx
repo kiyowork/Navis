@@ -7,6 +7,7 @@ import {
   parseDisplayDate,
   initialRun,
   instantForRelease,
+  startRun,
   nextRelease,
   terminalParts,
   tick,
@@ -54,14 +55,20 @@ function blankWindow(today: string): DeskWindow {
   return { id: newId(), visit: blankVisit(today), run: initialRun(), log: [] };
 }
 
+type DeskSession = { organisation: string; name: string; username: string; password: string; deskKey: string };
+
 export function Desk() {
-  const [session, setSession] = useState<{ organisation: string; name: string } | null>(null);
+  const [session, setSession] = useState<DeskSession | null>(null);
   const [organisation, setOrganisation] = useState("Maison Corp");
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [deskKey, setDeskKey] = useState("");
   const [clock, setClock] = useState<Date | null>(null);
   const [windows, setWindows] = useState<DeskWindow[]>([]);
   const [activeId, setActiveId] = useState("");
   const [formError, setFormError] = useState("");
+  const [navisConnected, setNavisConnected] = useState(false);
   const logRef = useRef<HTMLOListElement>(null);
   const windowsRef = useRef(windows);
   const sessionRef = useRef(session);
@@ -69,6 +76,24 @@ export function Desk() {
   const liveMode = useRef<Set<string>>(new Set());
   windowsRef.current = windows;
   sessionRef.current = session;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/navis/status")
+      .then(async (response) => {
+        if (!response.ok) return { ready: false };
+        return response.json() as Promise<{ ready?: boolean }>;
+      })
+      .then((data) => {
+        if (!cancelled) setNavisConnected(data.ready === true);
+      })
+      .catch(() => {
+        if (!cancelled) setNavisConnected(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const now = new Date();
@@ -149,7 +174,14 @@ export function Desk() {
   function signIn(event: React.FormEvent) {
     event.preventDefault();
     if (!organisation.trim() || !name.trim()) return;
-    setSession({ organisation: organisation.trim(), name: name.trim() });
+    if (navisConnected && (!username.trim() || !password || !deskKey)) return;
+    setSession({
+      organisation: organisation.trim(),
+      name: name.trim(),
+      username: navisConnected ? username.trim() : "",
+      password: navisConnected ? password : "",
+      deskKey: navisConnected ? deskKey : "",
+    });
   }
 
   function updateVisit(id: string, patch: Partial<Visit>) {
@@ -203,6 +235,24 @@ export function Desk() {
       return;
     }
     setFormError("");
+    if (!navisConnected) {
+      liveMode.current.delete(deskWindow.id);
+      setWindows((current) =>
+        current.map((item) =>
+          item.id === deskWindow.id
+            ? {
+                ...item,
+                run: startRun(item.run),
+                log: [
+                  ...item.log,
+                  "Navis is not connected on this server. This window runs the sample desk. Advance the clock to the next release.",
+                ],
+              }
+            : item,
+        ),
+      );
+      return;
+    }
     const token = (liveToken.current[deskWindow.id] ?? 0) + 1;
     liveToken.current[deskWindow.id] = token;
     liveMode.current.add(deskWindow.id);
@@ -236,6 +286,11 @@ export function Desk() {
         };
       },
       organisation: () => sessionRef.current?.organisation || "",
+      credentials: () => ({
+        username: sessionRef.current?.username || "",
+        password: sessionRef.current?.password || "",
+        deskKey: sessionRef.current?.deskKey || "",
+      }),
       onUpdate: (patch) => applyLive(deskWindow.id, token, patch),
     });
   }
@@ -285,8 +340,14 @@ export function Desk() {
       session={session}
       organisation={organisation}
       name={name}
+      username={username}
+      password={password}
+      deskKey={deskKey}
       onOrganisation={setOrganisation}
       onName={setName}
+      onUsername={setUsername}
+      onPassword={setPassword}
+      onDeskKey={setDeskKey}
       onSignIn={signIn}
       terminal={terminal}
       upcoming={upcoming}
@@ -296,11 +357,16 @@ export function Desk() {
       securedCount={securedCount}
       quotaTotal={quotaTotal}
       onAdvance={advanceClock}
-      onSignOut={() => setSession(null)}
+      onSignOut={() => {
+        setSession(null);
+        setPassword("");
+        setDeskKey("");
+      }}
       formError={formError}
       logRef={logRef}
       onUpdateVisit={updateVisit}
       onAddWindow={addWindow}
+      navisConnected={navisConnected}
       onStart={start}
       onStop={stop}
     />

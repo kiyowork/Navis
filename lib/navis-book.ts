@@ -1,6 +1,7 @@
 import puppeteer, { type Page } from "puppeteer-core";
 import { filterSlots, pickSlot, type Priority, type Range, type Slot } from "@/lib/booking";
 import { parseOpening } from "@/lib/openings";
+import { redactSecrets } from "@/lib/redact";
 
 export type NavisBookRequest = {
   gate: string;
@@ -38,10 +39,11 @@ export type NavisBookResult = {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function bookOnNavis(request: NavisBookRequest): Promise<NavisBookResult> {
-  const url = process.env.NAVIS_URL;
-  const username = process.env.NAVIS_USERNAME;
-  const password = process.env.NAVIS_PASSWORD;
+export async function bookOnNavis(
+  request: NavisBookRequest,
+  auth: { url: string; username: string; password: string },
+): Promise<NavisBookResult> {
+  const { url, username, password } = auth;
   if (!url || !username || !password) {
     return fail("Navis sign-in is not configured on the server.", false);
   }
@@ -115,24 +117,11 @@ export async function bookOnNavis(request: NavisBookRequest): Promise<NavisBookR
     const skipped: string[] = [];
     let quotaCount = 0;
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      const inRange = pickSlot(filterSlots(openings, request.ranges, skipped), request.priority);
-      const fallback =
-        inRange || !request.pursue
-          ? null
-          : pickSlot(
-              filterSlots(openings, [{ from: "00:00", to: "23:59" }], skipped),
-              request.priority,
-            );
-      const choice = inRange ?? fallback;
+      const choice = pickSlot(filterSlots(openings, request.ranges, skipped), request.priority);
       if (!choice) {
         log.push("None of the openings sit inside the requested ranges.");
         await cancelForm(page);
-        return done("out-of-range", true, log, openings, null, quotaCount);
-      }
-      if (!inRange) {
-        log.push(
-          `No opening matched the requested ranges. The booking agent is taking ${choice.start}-${choice.end} so a booking can be saved.`,
-        );
+        return done("out-of-range", false, log, openings, null, quotaCount);
       }
       await chooseOpening(page, choice.id);
       log.push(`Selected ${choice.start}-${choice.end}.`);
@@ -159,9 +148,13 @@ export async function bookOnNavis(request: NavisBookRequest): Promise<NavisBookR
     log.push("Every matching interval reported that the quota is reached.");
     return done("quota", true, log, openings, null, quotaCount);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Navis could not be driven.";
-    log.push(message.replace(/Maison\S*/gi, "[redacted]"));
-    return done("error", true, log);
+    const message = redactSecrets(
+      error instanceof Error ? error.message : "Navis could not be driven.",
+      [password, username.length >= 4 ? username : ""],
+    ).replace(/Maison\S*/gi, "[redacted]");
+    log.push(message);
+    const rejected = /did not complete the booking/i.test(message);
+    return done("error", !rejected, log);
   } finally {
     await browser?.close();
   }
@@ -220,7 +213,7 @@ async function signIn(page: Page, url: string, username: string, password: strin
       { timeout: 25000 },
     );
   } catch {
-    throw new Error("Navis did not open the desk. The sign-in was not accepted.");
+    throw new Error("Navis did not complete the booking.");
   }
 }
 
