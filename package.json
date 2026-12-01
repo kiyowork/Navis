@@ -7,7 +7,7 @@
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test lib/booking.test.ts"
+    "test": "node --experimental-strip-types --test lib/booking.test.ts lib/booking-gate.test.ts"
   },
   "dependencies": {
     "@sparticuz/chromium": "^153.0.0",

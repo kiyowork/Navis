@@ -55,10 +55,14 @@ function blankWindow(today: string): DeskWindow {
   return { id: newId(), visit: blankVisit(today), run: initialRun(), log: [] };
 }
 
+type DeskSession = { organisation: string; name: string; username: string; password: string };
+
 export function Desk() {
-  const [session, setSession] = useState<{ organisation: string; name: string } | null>(null);
+  const [session, setSession] = useState<DeskSession | null>(null);
   const [organisation, setOrganisation] = useState("Maison Corp");
   const [name, setName] = useState("");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [clock, setClock] = useState<Date | null>(null);
   const [windows, setWindows] = useState<DeskWindow[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -76,11 +80,11 @@ export function Desk() {
     let cancelled = false;
     fetch("/api/navis/status")
       .then(async (response) => {
-        if (!response.ok) return { connected: false };
-        return response.json() as Promise<{ connected?: boolean }>;
+        if (!response.ok) return { ready: false };
+        return response.json() as Promise<{ ready?: boolean }>;
       })
       .then((data) => {
-        if (!cancelled) setNavisConnected(data.connected === true);
+        if (!cancelled) setNavisConnected(data.ready === true);
       })
       .catch(() => {
         if (!cancelled) setNavisConnected(false);
@@ -169,7 +173,13 @@ export function Desk() {
   function signIn(event: React.FormEvent) {
     event.preventDefault();
     if (!organisation.trim() || !name.trim()) return;
-    setSession({ organisation: organisation.trim(), name: name.trim() });
+    if (navisConnected && (!username.trim() || !password)) return;
+    setSession({
+      organisation: organisation.trim(),
+      name: name.trim(),
+      username: navisConnected ? username.trim() : "",
+      password: navisConnected ? password : "",
+    });
   }
 
   function updateVisit(id: string, patch: Partial<Visit>) {
@@ -274,6 +284,10 @@ export function Desk() {
         };
       },
       organisation: () => sessionRef.current?.organisation || "",
+      credentials: () => ({
+        username: sessionRef.current?.username || "",
+        password: sessionRef.current?.password || "",
+      }),
       onUpdate: (patch) => applyLive(deskWindow.id, token, patch),
     });
   }
@@ -323,8 +337,12 @@ export function Desk() {
       session={session}
       organisation={organisation}
       name={name}
+      username={username}
+      password={password}
       onOrganisation={setOrganisation}
       onName={setName}
+      onUsername={setUsername}
+      onPassword={setPassword}
       onSignIn={signIn}
       terminal={terminal}
       upcoming={upcoming}
@@ -334,7 +352,10 @@ export function Desk() {
       securedCount={securedCount}
       quotaTotal={quotaTotal}
       onAdvance={advanceClock}
-      onSignOut={() => setSession(null)}
+      onSignOut={() => {
+        setSession(null);
+        setPassword("");
+      }}
       formError={formError}
       logRef={logRef}
       onUpdateVisit={updateVisit}

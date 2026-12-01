@@ -43,11 +43,15 @@ function newId() {
 }
 
 export function DeskScreen(props: {
-  session: { organisation: string; name: string } | null;
+  session: { organisation: string; name: string; username: string } | null;
   organisation: string;
   name: string;
+  username: string;
+  password: string;
   onOrganisation: (value: string) => void;
   onName: (value: string) => void;
+  onUsername: (value: string) => void;
+  onPassword: (value: string) => void;
   onSignIn: (event: React.FormEvent) => void;
   terminal: TerminalParts | null;
   upcoming: { iso: string; time: string } | null;
@@ -66,7 +70,7 @@ export function DeskScreen(props: {
   onStart: (deskWindow: DeskWindow) => void;
   onStop: (id: string) => void;
 }) {
-  const { session, organisation, name, onOrganisation, onName, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
+  const { session, organisation, name, username, password, onOrganisation, onName, onUsername, onPassword, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
   const [gates, setGates] = useState<string[]>([]);
   const [gatesError, setGatesError] = useState("");
   useEffect(() => {
@@ -95,8 +99,8 @@ export function DeskScreen(props: {
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sign in to the terminal desk</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground">
           {navisConnected
-            ? "The trucking company list follows the organisation on this login. The desk then runs one appointment in each window."
-            : "This public desk is a sample stand-in. It does not sign in to Navis. The trucking company follows the organisation on this login, and each window runs one appointment."}
+            ? "Enter your own Navis username and password. The desk uses them to book this visit and does not store them. The trucking company follows the organisation."
+            : "The terminal address is not set on this server yet, so Start runs the sample desk and does not send a Navis password. You can still enter a username and password for when the address is set."}
         </p>
         <form onSubmit={onSignIn} className="mt-8 space-y-4">
           <div className="space-y-2">
@@ -107,7 +111,15 @@ export function DeskScreen(props: {
             <Label htmlFor="name">Your name</Label>
             <Input id="name" value={name} onChange={(event) => onName(event.target.value)} autoComplete="name" />
           </div>
-          <Button type="submit" disabled={!organisation.trim() || !name.trim()}>Open the desk</Button>
+          <div className="space-y-2">
+            <Label htmlFor="navis-username">Navis username</Label>
+            <Input id="navis-username" value={username} onChange={(event) => onUsername(event.target.value)} autoComplete="username" />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="navis-password">Navis password</Label>
+            <Input id="navis-password" type="password" value={password} onChange={(event) => onPassword(event.target.value)} autoComplete="current-password" />
+          </div>
+          <Button type="submit" disabled={!organisation.trim() || !name.trim() || (navisConnected && (!username.trim() || !password))}>Open the desk</Button>
         </form>
       </main>
     );
@@ -122,7 +134,7 @@ export function DeskScreen(props: {
           <div>
             <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Tej Automation</p>
             <h1 className="text-2xl font-semibold">NAVIS AUTOMATION</h1>
-            <p className="text-sm text-muted-foreground">{session.name} · {session.organisation}</p>
+            <p className="text-sm text-muted-foreground">{session.name} · {session.organisation}{session.username ? ` · ${session.username}` : ""}</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <div>
@@ -139,8 +151,8 @@ export function DeskScreen(props: {
       <div className="mx-auto max-w-6xl px-4 py-4">
         <p className="mb-4 text-sm leading-6 text-muted-foreground">
           {navisConnected
-            ? "Start sends the gate, container, date, and time ranges on this window to Navis and presses Save when an interval matches. Leave this page open. The window checks again at each Johannesburg release until one appointment is booked or you press Stop."
-            : "Sample data: Start walks this window through the desk stand-in. It does not sign in to Navis or save an appointment there. Use Advance to move the terminal clock onto the next Johannesburg release."}
+            ? "Start signs in to Navis with your username and password, then saves the gate, container, date, and time ranges on this window. Leave this page open. The window checks again until one appointment is booked or you press Stop."
+            : "Sample data: the terminal address is not set, so Start walks this window through the desk stand-in and does not send your Navis password. Use Advance to move the terminal clock onto the next Johannesburg release."}
         </p>
         <div className="mb-4 flex gap-2 overflow-x-auto">
           {windows.map((deskWindow, index) => (

@@ -1,6 +1,7 @@
 import puppeteer, { type Page } from "puppeteer-core";
 import { filterSlots, pickSlot, type Priority, type Range, type Slot } from "@/lib/booking";
 import { parseOpening } from "@/lib/openings";
+import { redactSecrets } from "@/lib/redact";
 
 export type NavisBookRequest = {
   gate: string;
@@ -38,10 +39,11 @@ export type NavisBookResult = {
 
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function bookOnNavis(request: NavisBookRequest): Promise<NavisBookResult> {
-  const url = process.env.NAVIS_URL;
-  const username = process.env.NAVIS_USERNAME;
-  const password = process.env.NAVIS_PASSWORD;
+export async function bookOnNavis(
+  request: NavisBookRequest,
+  auth: { url: string; username: string; password: string },
+): Promise<NavisBookResult> {
+  const { url, username, password } = auth;
   if (!url || !username || !password) {
     return fail("Navis sign-in is not configured on the server.", false);
   }
@@ -159,9 +161,13 @@ export async function bookOnNavis(request: NavisBookRequest): Promise<NavisBookR
     log.push("Every matching interval reported that the quota is reached.");
     return done("quota", true, log, openings, null, quotaCount);
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Navis could not be driven.";
-    log.push(message.replace(/Maison\S*/gi, "[redacted]"));
-    return done("error", true, log);
+    const message = redactSecrets(
+      error instanceof Error ? error.message : "Navis could not be driven.",
+      [password, username.length >= 4 ? username : ""],
+    ).replace(/Maison\S*/gi, "[redacted]");
+    log.push(message);
+    const rejected = /sign-in was not accepted/i.test(message);
+    return done("error", !rejected, log);
   } finally {
     await browser?.close();
   }

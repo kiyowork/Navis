@@ -1,3 +1,5 @@
+import { navisTerminalUrl } from "@/lib/navis-target";
+
 export function GET() {
-  return Response.json({ connected: false });
+  return Response.json({ ready: navisTerminalUrl() !== null });
 }
