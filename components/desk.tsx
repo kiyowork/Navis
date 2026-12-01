@@ -7,6 +7,7 @@ import {
   parseDisplayDate,
   initialRun,
   instantForRelease,
+  startRun,
   nextRelease,
   terminalParts,
   tick,
@@ -62,6 +63,7 @@ export function Desk() {
   const [windows, setWindows] = useState<DeskWindow[]>([]);
   const [activeId, setActiveId] = useState("");
   const [formError, setFormError] = useState("");
+  const [navisConnected, setNavisConnected] = useState(false);
   const logRef = useRef<HTMLOListElement>(null);
   const windowsRef = useRef(windows);
   const sessionRef = useRef(session);
@@ -69,6 +71,24 @@ export function Desk() {
   const liveMode = useRef<Set<string>>(new Set());
   windowsRef.current = windows;
   sessionRef.current = session;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/navis/status")
+      .then(async (response) => {
+        if (!response.ok) return { connected: false };
+        return response.json() as Promise<{ connected?: boolean }>;
+      })
+      .then((data) => {
+        if (!cancelled) setNavisConnected(data.connected === true);
+      })
+      .catch(() => {
+        if (!cancelled) setNavisConnected(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const now = new Date();
@@ -203,6 +223,24 @@ export function Desk() {
       return;
     }
     setFormError("");
+    if (!navisConnected) {
+      liveMode.current.delete(deskWindow.id);
+      setWindows((current) =>
+        current.map((item) =>
+          item.id === deskWindow.id
+            ? {
+                ...item,
+                run: startRun(item.run),
+                log: [
+                  ...item.log,
+                  "Navis is not connected on this server. This window runs the sample desk. Advance the clock to the next release.",
+                ],
+              }
+            : item,
+        ),
+      );
+      return;
+    }
     const token = (liveToken.current[deskWindow.id] ?? 0) + 1;
     liveToken.current[deskWindow.id] = token;
     liveMode.current.add(deskWindow.id);
@@ -301,6 +339,7 @@ export function Desk() {
       logRef={logRef}
       onUpdateVisit={updateVisit}
       onAddWindow={addWindow}
+      navisConnected={navisConnected}
       onStart={start}
       onStop={stop}
     />

@@ -62,10 +62,11 @@ export function DeskScreen(props: {
   logRef: RefObject<HTMLOListElement | null>;
   onUpdateVisit: (id: string, patch: Partial<Visit>) => void;
   onAddWindow: () => void;
+  navisConnected: boolean;
   onStart: (deskWindow: DeskWindow) => void;
   onStop: (id: string) => void;
 }) {
-  const { session, organisation, name, onOrganisation, onName, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, onStart, onStop } = props;
+  const { session, organisation, name, onOrganisation, onName, onSignIn, terminal, upcoming, windows, active, onSelectWindow, securedCount, quotaTotal, onAdvance, onSignOut, formError, logRef, onUpdateVisit, onAddWindow, navisConnected, onStart, onStop } = props;
   const [gates, setGates] = useState<string[]>([]);
   const [gatesError, setGatesError] = useState("");
   useEffect(() => {
@@ -92,7 +93,11 @@ export function DeskScreen(props: {
       <main className="mx-auto flex min-h-screen max-w-lg flex-col justify-center px-4 py-10">
         <p className="text-sm text-muted-foreground">Tej Automation</p>
         <h1 className="mt-1 text-3xl font-semibold tracking-tight">Sign in to the terminal desk</h1>
-        <p className="mt-3 text-sm leading-6 text-muted-foreground">The trucking company list follows the organisation on this login. The desk then runs one appointment in each window.</p>
+        <p className="mt-3 text-sm leading-6 text-muted-foreground">
+          {navisConnected
+            ? "The trucking company list follows the organisation on this login. The desk then runs one appointment in each window."
+            : "This public desk is a sample stand-in. It does not sign in to Navis. The trucking company follows the organisation on this login, and each window runs one appointment."}
+        </p>
         <form onSubmit={onSignIn} className="mt-8 space-y-4">
           <div className="space-y-2">
             <Label htmlFor="organisation">Organisation</Label>
@@ -132,7 +137,11 @@ export function DeskScreen(props: {
         </div>
       </header>
       <div className="mx-auto max-w-6xl px-4 py-4">
-        <p className="mb-4 text-sm leading-6 text-muted-foreground">Start sends the gate, container, date, and time ranges on this window to Navis and presses Save when an interval matches. Leave this page open. The window checks again at each Johannesburg release until one appointment is booked or you press Stop.</p>
+        <p className="mb-4 text-sm leading-6 text-muted-foreground">
+          {navisConnected
+            ? "Start sends the gate, container, date, and time ranges on this window to Navis and presses Save when an interval matches. Leave this page open. The window checks again at each Johannesburg release until one appointment is booked or you press Stop."
+            : "Sample data: Start walks this window through the desk stand-in. It does not sign in to Navis or save an appointment there. Use Advance to move the terminal clock onto the next Johannesburg release."}
+        </p>
         <div className="mb-4 flex gap-2 overflow-x-auto">
           {windows.map((deskWindow, index) => (
             <Button key={deskWindow.id} type="button" variant={deskWindow.id === active.id ? "default" : "outline"} onClick={() => onSelectWindow(deskWindow.id)}>
@@ -232,7 +241,11 @@ export function DeskScreen(props: {
                 ) : null}
               </fieldset>
               <div className="flex gap-2"><Button type="button" disabled>Save</Button><Button type="button" variant="outline" disabled>Cancel</Button></div>
-              <p className="text-xs text-zinc-500">Releases {RELEASE_TIMES.join(", ")} Johannesburg. Save runs on Navis. A quota reply skips that interval. A duplicate container stops the window.</p>
+              <p className="text-xs text-zinc-500">
+                {navisConnected
+                  ? `Releases ${RELEASE_TIMES.join(", ")} Johannesburg. Save runs on Navis. A quota reply skips that interval. A duplicate container stops the window.`
+                  : `Releases ${RELEASE_TIMES.join(", ")} Johannesburg. This sample desk does not save on Navis. A quota reply skips that interval. A duplicate container stops the window.`}
+              </p>
             </div>
           </section>
         </div>
